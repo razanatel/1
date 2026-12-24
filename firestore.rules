@@ -1,0 +1,111 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- دوال مساعدة ----------
+    function signedIn() { return request.auth != null; }
+
+    // المستخدم ينتمي إلى هذه المؤسسة (orgId يُضبط في الـ claims من الخادم فقط)
+    function inOrg(orgId) {
+      return signedIn() && request.auth.token.orgId == orgId;
+    }
+    function isAdmin(orgId) {
+      return inOrg(orgId) && request.auth.token.role == 'admin';
+    }
+    function orgPath(orgId) {
+      return /databases/$(database)/documents/orgs/$(orgId);
+    }
+    function me(orgId) {
+      return get(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)).data;
+    }
+    // المؤسسة فعّالة (تجربة أو اشتراك)، وتُمنع الكتابة عند التجميد
+    function orgActive(orgId) {
+      return get(orgPath(orgId)).data.status in ['trial', 'active'];
+    }
+    // هل يرى المستخدم المستند بحسب الجمهور المستهدف
+    function canSee(orgId, d) {
+      return d.audience == 'all' || me(orgId).deptIds.hasAny(d.audienceDeptIds);
+    }
+
+    // ---------- المؤسسة ----------
+    match /orgs/{orgId} {
+      allow read: if inOrg(orgId);
+      allow write: if false;
+
+      match /members/{uid} {
+        allow read: if inOrg(orgId);
+        allow write: if false;
+      }
+
+      match /departments/{deptId} {
+        allow read: if inOrg(orgId);
+        allow write: if false;
+      }
+
+      // ---------- المستندات ----------
+      match /documents/{docId} {
+        allow read: if inOrg(orgId) && (isAdmin(orgId) || canSee(orgId, resource.data));
+        allow write: if false; // الإنشاء وتغيير الحالة عبر Cloud Functions
+
+        match /versions/{versionId} {
+          allow read: if inOrg(orgId) && (
+            isAdmin(orgId)
+            || resource.data.authorUid == request.auth.uid
+            || (resource.data.status in ['approved', 'published_direct']
+                && canSee(orgId, get(/databases/$(database)/documents/orgs/$(orgId)/documents/$(docId)).data))
+            || (resource.data.status == 'in_review'
+                && request.auth.token.role == 'dept_manager'
+                && canSee(orgId, get(/databases/$(database)/documents/orgs/$(orgId)/documents/$(docId)).data))
+          );
+
+          // تحرير المسودة فقط من كاتبها، دون تغيير الحالة أو الكاتب أو الرقم
+          allow update: if inOrg(orgId) && orgActive(orgId)
+            && resource.data.status == 'draft'
+            && request.resource.data.status == 'draft'
+            && resource.data.authorUid == request.auth.uid
+            && request.resource.data.authorUid == resource.data.authorUid
+            && request.resource.data.orgId == orgId
+            && request.resource.data.number == resource.data.number
+            && request.resource.data.lastEditedBy == request.auth.uid;
+          allow create, delete: if false;
+
+          match /reviews/{reviewId} {
+            allow read: if inOrg(orgId) && (isAdmin(orgId) || request.auth.token.role == 'dept_manager');
+            allow write: if false;
+          }
+        }
+
+        match /acks/{ackId} {
+          allow read: if inOrg(orgId) && (isAdmin(orgId) || resource.data.uid == request.auth.uid);
+          allow write: if false; // عبر ackPolicy
+        }
+      }
+
+      // ---------- الفعاليات ----------
+      match /eventTemplates/{templateId} {
+        allow read: if inOrg(orgId);
+        allow write: if false;
+      }
+      match /events/{eventId} {
+        allow read: if inOrg(orgId);
+        allow write: if false;
+      }
+
+      // ---------- سجل التدقيق: إلحاق من الخادم فقط ----------
+      match /auditLogs/{logId} {
+        allow read: if isAdmin(orgId);
+        allow write: if false;
+      }
+
+      // ---------- إشعارات المستخدم ----------
+      match /users/{uid}/notifications/{id} {
+        allow read: if inOrg(orgId) && request.auth.uid == uid;
+        allow update: if inOrg(orgId) && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
+        allow create, delete: if false;
+      }
+    }
+
+    // كل ما عدا ذلك مرفوض
+  }
+}

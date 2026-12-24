@@ -1,0 +1,18 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // ملفات المؤسسة: القراءة والكتابة لأعضائها فقط، بحدود للحجم والنوع.
+    // سيُشدَّد هذا في مرحلة المستندات (ربط الرفع بمسودة يملكها الكاتب).
+    match /orgs/{orgId}/files/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.token.orgId == orgId;
+      allow write: if request.auth != null
+        && request.auth.token.orgId == orgId
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType.matches(
+             'application/pdf|image/(png|jpeg|webp)|application/vnd.openxmlformats-officedocument.(wordprocessingml.document|spreadsheetml.sheet)');
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,5 +1,7 @@
 # منصة الاتصال الداخلي – المرحلة 1: الأساس
 
+[![CI](https://github.com/razanatel/1/actions/workflows/ci.yml/badge.svg)](https://github.com/razanatel/1/actions/workflows/ci.yml)
+
 هذا المجلد يحتوي الأساس التقني: واجهة Next.js عربية (RTL) وإنجليزية، وإعداد Firebase للعمل على المحاكيات، وقواعد الأمان مع اختباراتها، وهيكل Cloud Functions في منطقة الدمام، وفحص تلقائي على GitHub.
 
 > ما يعمل الآن: صفحة ترحيب ثنائية اللغة + قواعد أمان معزولة لكل مؤسسة (مع 23 اختباراً).
@@ -25,7 +27,7 @@ java -version
 
 ## 2) ضع الملفات في مستودعك
 1. فكّ ضغط هذا المجلد.
-2. انسخ **كل محتوياته** إلى مجلد مستودع GitHub على جهازك (استنسخه أولاً: `git clone <رابط مستودعك>`).
+2. انسخ **كل محتوياته** إلى مجلد مستودع GitHub على جهازك (استنسخه أولاً بهذا الأمر: `git clone https://github.com/razanatel/1.git`).
 3. افتح الملف `.firebaserc` وغيّر `YOUR-FIREBASE-PROJECT-ID` إلى **معرّف مشروعك** (Project ID من Firebase Console ← Project settings).
 
 ## 3) ثبّت الحزم
